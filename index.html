@@ -63,9 +63,9 @@
           pointer-events:none; font-variant-numeric:tabular-nums; line-height:1; }
   .dbtn.wrong { border-color:#d00; box-shadow:0 0 0 3px rgba(220,0,0,.3); }
   .dbtn.press { background:#efeaf7; }
-  /* Rectangular peripheral-dimming cue: a band over the symbol row only (digits, target and answer buttons are never covered).
-     Transparent inside the window around the correct symbol, smooth ramp to translucent black outside; band edges feathered. */
-  #cue { position:absolute; pointer-events:none; visibility:hidden; z-index:5; }
+  /* Rectangular peripheral-dimming cue (like Trails A): full-screen translucent black overlay with a soft-edged rectangular
+     hole over the matching symbol and its two neighbours. Everything inside the hole is untouched. */
+  #cue { position:fixed; inset:0; pointer-events:none; visibility:hidden; z-index:5; }
   #hud { position:absolute; left:calc(10px + env(safe-area-inset-left)); top:calc(6px + env(safe-area-inset-top)); font-size:13px; color:#888; pointer-events:none; font-variant-numeric:tabular-nums; z-index:6; }
   #task.clean #hud { display:none; }
   #task.clean #exitBtn { opacity:.18; }
@@ -141,18 +141,22 @@
         </div>
       </div>
       <div class="row"><label for="cueWin">Spotlight width</label>
-        <div><input id="cueWin" type="range" min="1" max="4" step="0.1" value="2"><span class="val" id="cueWinVal"></span></div></div>
-      <div class="row"><label for="cueBand">Spotlight band height</label>
-        <div><input id="cueBand" type="range" min="0.8" max="1.6" step="0.05" value="1.1"><span class="val" id="cueBandVal"></span></div></div>
+        <div><input id="cueWin" type="range" min="1" max="5" step="0.1" value="3"><span class="val" id="cueWinVal"></span></div></div>
+      <div class="row"><label>Spotlight height</label>
+        <div class="seg">
+          <label><input type="radio" name="cueVert" value="digits" checked><span>Symbols + digits above</span></label>
+          <label><input type="radio" name="cueVert" value="symbols"><span>Symbols only</span></label>
+        </div>
+      </div>
       <div class="row"><label for="cueOpac">Dimming intensity</label>
         <div><input id="cueOpac" type="range" min="0.03" max="0.5" step="0.01" value="0.15"><span class="val" id="cueOpacVal"></span></div></div>
       <div class="row"><label for="cueFeather">Edge softness</label>
         <div><input id="cueFeather" type="range" min="0.05" max="1" step="0.05" value="0.3"><span class="val" id="cueFeatherVal"></span></div></div>
       <div class="row"><label for="cueJitter">Horizontal jitter</label>
-        <div><input id="cueJitter" type="range" min="0" max="1" step="0.05" value="0.5"><span class="val" id="cueJitterVal"></span></div></div>
+        <div><input id="cueJitter" type="range" min="0" max="1" step="0.05" value="0.2"><span class="val" id="cueJitterVal"></span></div></div>
       <div class="row"><label for="cueDelay">Cue onset delay (ms)</label>
         <div><input id="cueDelay" type="number" min="0" max="2000" step="10" value="0" style="max-width:120px"> <span class="note">after each new stimulus appears (0 = same frame)</span></div></div>
-      <div class="row"><span></span><span class="note">The cue dims only the symbol row, leaving a soft-edged rectangular window over the correct symbol and part of its neighbours (width in column pitches; 2.0 = the symbol plus about half of each neighbour). The window is shifted randomly left/right (jitter) but the correct symbol always stays fully inside. The target, the digits and the answer buttons are never dimmed.</span></div>
+      <div class="row"><span></span><span class="note">Like Trails A, the cue slightly darkens the whole screen except a soft-edged rectangular spotlight over the matching symbol and its two neighbours (width in column pitches; 3.0 = the matching symbol plus one symbol on each side). By default the spotlight also covers the digits above those symbols, so the needed digit is never dimmed. The spotlight is shifted randomly left/right (jitter) but the matching symbol always stays fully inside.</span></div>
     </div>
   </fieldset>
 
@@ -347,7 +351,6 @@ function syncSettingsUI() {
   $('scalePctVal').textContent = `${$('scalePct').value}%  (P \u2248 ${Math.round(lay.P)} px on this screen now)`;
   $('symSizeVal').textContent = `${(+$('symSize').value).toFixed(2)} \u00d7 P  (\u2248 ${Math.round(lay.symSize)} px)`;
   $('cueWinVal').textContent = `${(+$('cueWin').value).toFixed(1)} \u00d7 P  (\u2248 ${Math.round(+$('cueWin').value * lay.P)} px)`;
-  $('cueBandVal').textContent = `${(+$('cueBand').value).toFixed(2)} \u00d7 P`;
   $('cueOpacVal').textContent = `${Math.round(+$('cueOpac').value * 100)}% black outside`;
   $('cueFeatherVal').textContent = `fade width = ${(+$('cueFeather').value).toFixed(2)} \u00d7 P`;
   $('cueJitterVal').textContent = (+$('cueJitter').value).toFixed(2);
@@ -361,7 +364,7 @@ function readSettings() {
   return {
     session_id: $('pid').value.trim(), device_category: radio('device'), condition: radio('cond'),
     scale_frac: +$('scalePct').value / 100, sym_size: +$('symSize').value,
-    cue_duration_ms: +radio('cuedur'), cue_window_p: +$('cueWin').value, cue_band_p: +$('cueBand').value,
+    cue_duration_ms: +radio('cuedur'), cue_window_p: +$('cueWin').value, cue_vertical: radio('cueVert'),
     cue_dim_alpha: +$('cueOpac').value, cue_feather_p: +$('cueFeather').value, cue_jitter: +$('cueJitter').value,
     cue_onset_delay_ms: Math.max(0, +$('cueDelay').value || 0),
     n_practice: Math.max(1, Math.min(30, Math.round(+$('nPractice').value || 5))),
@@ -383,7 +386,7 @@ updateStoredInfo();
 const COLUMNS = [
   'session_id','session_start_iso','task','device_category','browser','platform','user_agent','screen_w','screen_h','viewport_w','viewport_h','dpr',
   'max_touch_points','cross_origin_isolated','pointer_type',
-  'condition','cue_type','cue_duration_ms_nominal','cue_window_p','cue_window_px','cue_band_p','cue_dim_alpha','cue_feather_p','cue_jitter','cue_onset_delay_ms',
+  'condition','cue_type','cue_duration_ms_nominal','cue_window_p','cue_window_px','cue_vertical','cue_dim_alpha','cue_feather_p','cue_jitter','cue_onset_delay_ms',
   'scale_frac','pitch_px','sym_size_p','err_mode','shuffle_key','iti_ms','countdown_s','test_secs',
   'phase','practice_round','trial_number','attempt_in_trial','key_digits','key_symbols','target_symbol','target_position','correct_digit',
   'response_digit','response_type','correct','first_attempt_correct',
@@ -450,16 +453,13 @@ function updateHUD() {
 }
 
 /* ---------------- rectangular cue ---------------- */
-function dimStops(a, x0, x1, F) {
-  // horizontal: alpha a outside [x0, x1], 0 inside, smoothstep ramp of width F on each side (all px, relative to cue box left)
-  const st = [];
-  const ramp = (from, dir) => { const out = []; for (let k = 0; k <= 8; k++) { const u = k / 8, e = u * u * (3 - 2 * u); out.push([from + dir * F * u, a * e]); } return out; };
-  const left = ramp(x0, -1).reverse(), right = ramp(x1, 1);
-  st.push(`rgba(0,0,0,${a}) 0px`);
-  for (const [x, al] of left) st.push(`rgba(0,0,0,${al.toFixed(4)}) ${x.toFixed(1)}px`);
-  for (const [x, al] of right) st.push(`rgba(0,0,0,${al.toFixed(4)}) ${x.toFixed(1)}px`);
-  st.push(`rgba(0,0,0,${a}) 100%`);
-  return `linear-gradient(to right, ${st.join(', ')})`;
+// Mask gradient along one axis: opaque (=dimmed) outside [a0, a1], transparent inside, smoothstep ramp of width F outside each edge.
+function maskGrad(dir, a0, a1, F) {
+  const st = ['rgba(0,0,0,1) 0px'];
+  for (let k = 8; k >= 0; k--) { const u = k / 8, e = u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a0 - F * u).toFixed(1)}px`); }
+  for (let k = 0; k <= 8; k++) { const u = k / 8, e = u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a1 + F * u).toFixed(1)}px`); }
+  st.push('rgba(0,0,0,1) 100%');
+  return `linear-gradient(${dir}, ${st.join(', ')})`;
 }
 function newCue(t, refTs) {
   const S = state.settings, P = state.lay.P;
@@ -470,23 +470,22 @@ function newCue(t, refTs) {
            status: 'pending', onsetRaf: null, onsetNow: null, offsetRaf: null, offsetNow: null, endReason: null, frames: 0 };
 }
 function positionCue(c) {
-  const S = state.settings, lay = state.lay, P = lay.P;
-  const bandH = S.cue_band_p * P, F = S.cue_feather_p * P;
-  const left = lay.colX(0) - P * 0.75, right = lay.colX(NSYM - 1) + P * 0.75, w = right - left;   // band spans the key row (+ margin)
+  // Full-screen overlay; the two mask layers (horizontal + vertical) are added, so only the rectangle inside both is clear.
+  const S = state.settings, lay = state.lay, P = lay.P, F = S.cue_feather_p * P;
   const cx = lay.colX(c.pos) + c.offP * P, winW = c.winW_p * P;
-  c.cx = cx; c.offPx = c.offP * P; c.winPx = winW;
-  Object.assign(cueEl.style, { left: left + 'px', top: (lay.symY - bandH / 2) + 'px', width: w + 'px', height: bandH + 'px',
-    background: dimStops(S.cue_dim_alpha, cx - winW / 2 - left, cx + winW / 2 - left, F) });
-  const vf = Math.min(0.45, F / bandH) * 100;   // feather band top/bottom edges (also left/right ends) so the band has no hard edges
-  const mask = `linear-gradient(to bottom, transparent 0%, #000 ${vf}%, #000 ${100 - vf}%, transparent 100%), linear-gradient(to right, transparent 0%, #000 ${Math.min(45, F / w * 100)}%, #000 ${100 - Math.min(45, F / w * 100)}%, transparent 100%)`;
+  const y0 = S.cue_vertical === 'digits' ? lay.digY - L.digFont * P * 0.5 - 0.1 * P : lay.symY - lay.symSize / 2 - 0.15 * P;
+  const y1 = lay.symY + lay.symSize / 2 + 0.15 * P;
+  c.cx = cx; c.offPx = c.offP * P; c.winPx = winW; c.y0 = y0; c.y1 = y1;
+  cueEl.style.background = `rgba(0,0,0,${S.cue_dim_alpha})`;
+  const mask = `${maskGrad('to right', cx - winW / 2, cx + winW / 2, F)}, ${maskGrad('to bottom', y0, y1, F)}`;
   cueEl.style.webkitMaskImage = mask; cueEl.style.maskImage = mask;
-  cueEl.style.webkitMaskComposite = 'source-in'; cueEl.style.maskComposite = 'intersect';
+  cueEl.style.webkitMaskComposite = 'source-over'; cueEl.style.maskComposite = 'add';
 }
 function cueLoop(c, ts) {
   const t = state.trial; if (!state.running || !t || t.cue !== c) return;
   const S = state.settings;
   if (c.status === 'pending') {
-    if (now() >= c.scheduledTs) { positionCue(c); cueEl.style.visibility = 'visible'; c.onsetRaf = ts; c.onsetNow = now(); c.status = 'on'; c.frames = 1; }
+    if (now() >= c.scheduledTs) { cueEl.style.visibility = 'visible'; c.onsetRaf = ts; c.onsetNow = now(); c.status = 'on'; c.frames = 1; }
     requestAnimationFrame(ts2 => cueLoop(c, ts2));
   } else if (c.status === 'on') {
     const tn = now();
@@ -523,7 +522,7 @@ function presentNext() {
     if (now() < gapUntil) { requestAnimationFrame(draw); return; }
     renderTrial(t); arenaEl.style.visibility = 'visible';
     t.onsetRaf = ts; t.onsetNow = now(); state.accepting = true; updateHUD();
-    if (S.condition === 'Controlled') { t.cue = newCue(t, t.onsetNow); requestAnimationFrame(ts2 => cueLoop(t.cue, ts2)); }
+    if (S.condition === 'Controlled') { t.cue = newCue(t, t.onsetNow); positionCue(t.cue); requestAnimationFrame(ts2 => cueLoop(t.cue, ts2)); }
   }
   requestAnimationFrame(draw);
 }
@@ -753,8 +752,8 @@ $('instrStart').addEventListener('click', () => {
   const C = S.condition === 'Controlled';
   state.envRow = {
     session_id: S.session_id, session_start_iso: state.sessionStartIso, task: 'DSST', device_category: S.device_category, ...browserInfo(),
-    condition: S.condition, cue_type: C ? 'rect_peripheral_dimming' : '', cue_duration_ms_nominal: C ? S.cue_duration_ms : '',
-    cue_window_p: C ? S.cue_window_p : '', cue_band_p: C ? S.cue_band_p : '', cue_dim_alpha: C ? S.cue_dim_alpha : '',
+    condition: S.condition, cue_type: C ? 'rect_peripheral_dimming_fullscreen' : '', cue_duration_ms_nominal: C ? S.cue_duration_ms : '',
+    cue_window_p: C ? S.cue_window_p : '', cue_vertical: C ? S.cue_vertical : '', cue_dim_alpha: C ? S.cue_dim_alpha : '',
     cue_feather_p: C ? S.cue_feather_p : '', cue_jitter: C ? S.cue_jitter : '', cue_onset_delay_ms: C ? S.cue_onset_delay_ms : '',
     scale_frac: S.scale_frac, sym_size_p: S.sym_size, err_mode: S.err_mode, shuffle_key: S.shuffle_key ? 1 : 0, iti_ms: S.iti_ms,
     countdown_s: S.countdown_s, test_secs: S.test_secs
